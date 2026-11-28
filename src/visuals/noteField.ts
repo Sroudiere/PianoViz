@@ -52,8 +52,11 @@ export class NoteField {
 
   constructor() {
     this.glow.filters = [this.blur];
-    this.glow.blendMode = 'add';
-    this.body.blendMode = 'add';
+    // Le halo est de la lumière : il s'ajoute à ce qui est derrière (le flou compose le résultat).
+    this.blur.blendMode = 'add';
+    // Le corps de la note, lui, se pose normalement : la couleur affichée est exactement celle choisie,
+    // quel que soit le fond (lueur des touches, particules, halo), et un dégradé reste un vrai dégradé.
+    this.body.blendMode = 'normal';
     this.glowLayer.addChild(this.glow);
     this.bodyLayer.addChild(this.body);
   }
@@ -91,10 +94,6 @@ export class NoteField {
     const key = `${top}-${bottom}`;
     let g = this.gradients.get(key);
     if (!g) {
-      if (this.gradients.size > 256) {
-        for (const old of this.gradients.values()) old.destroy();
-        this.gradients.clear();
-      }
       g = new FillGradient({
         type: 'linear',
         start: { x: 0, y: 0 },
@@ -120,6 +119,11 @@ export class NoteField {
     this.glow.clear();
     this.body.clear();
     this.sprites.length = 0;
+    // Purge du cache de dégradés en début d'image, quand plus aucun dessin ne les utilise.
+    if (this.gradients.size > 256) {
+      for (const g of this.gradients.values()) g.destroy();
+      this.gradients.clear();
+    }
 
     const alive: Bar[] = [];
     for (const b of this.bars) {
@@ -152,22 +156,26 @@ export class NoteField {
       this.sprites.push({ id: b.id, note: b.note, color: b.color, velocity: b.velocity, cx: key.cx * W, w, yTop: y, yBottom, held: b.held, fixed: b.fixed, alpha: fade });
       if (!ns.enabled || fade <= 0) continue;
 
-      // Halo : la forme (ou son contour pour un néon sans remplissage), floutée.
+      const gr = ns.fill.type === 'gradient' ? this.gradient(resolve(ns.fill.top, b.color), resolve(ns.fill.bottom, b.color)) : null;
+
+      // Halo : la forme (ou son contour pour un néon sans remplissage), floutée et ajoutée comme de la lumière.
+      // Il passe sous le corps de la note, qui est posé normalement par-dessus : il n'en délave pas les couleurs.
       if (ns.glow.enabled) {
-        const gc = resolve(ns.fill.type === 'none' ? ns.stroke.color : ns.fill.bottom, b.color);
         const a = ns.glow.intensity * fade;
         if (ns.fill.type === 'none') {
+          const gc = resolve(ns.stroke.color, b.color);
           notePath(this.glow, x, y, w, h, ns.shape, ns.radius).stroke({ width: Math.max(3, ns.stroke.width * 3), color: gc, alpha: a });
         } else {
-          notePath(this.glow, x - 1, y - 1, w + 2, h + 2, ns.shape, ns.radius).fill({ color: gc, alpha: a });
+          notePath(this.glow, x - 1, y - 1, w + 2, h + 2, ns.shape, ns.radius);
+          if (gr) this.glow.fill({ fill: gr, alpha: a });
+          else this.glow.fill({ color: resolve(ns.fill.bottom, b.color), alpha: a });
         }
       }
 
       // Remplissage.
       if (ns.fill.type === 'solid') {
         notePath(this.body, x, y, w, h, ns.shape, ns.radius).fill({ color: resolve(ns.fill.bottom, b.color), alpha: ns.fill.opacity * fade });
-      } else if (ns.fill.type === 'gradient') {
-        const gr = this.gradient(resolve(ns.fill.top, b.color), resolve(ns.fill.bottom, b.color));
+      } else if (gr) {
         notePath(this.body, x, y, w, h, ns.shape, ns.radius).fill({ fill: gr, alpha: ns.fill.opacity * fade });
       }
 

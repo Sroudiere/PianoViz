@@ -93,7 +93,8 @@ const FIELDS: Record<LayerId, Field[]> = {
     { kind: 'range', path: 'particles.gravity', label: 'Gravité', help: 'Positive : les particules ralentissent puis retombent. Négative : elles s\'élèvent comme de la fumée chaude.', min: -0.6, max: 1, step: 0.01 },
     { kind: 'range', path: 'particles.turbulence', label: 'Tourbillons', help: 'Agitation de l\'air : à 0 les trajectoires sont droites, plus haut elles ondulent et tourbillonnent.', min: 0, max: 2, step: 0.05 },
     { kind: 'range', path: 'particles.size', label: 'Taille', help: 'Taille des particules.', min: 0.2, max: 4, step: 0.05 },
-    { kind: 'range', path: 'particles.stretch', label: 'Étirement des étincelles', help: 'Allonge chaque étincelle dans le sens de sa course, comme un trait de lumière.', min: 0, max: 2, step: 0.05, when: (s) => s.particles.kind === 'sparks' },
+    { kind: 'range', path: 'particles.trail', label: 'Traînée', help: 'Chaque particule laisse derrière elle une traînée qui suit exactement sa trajectoire, même quand elle tourbillonne ou retombe. Durée de la traînée en secondes ; 0 = pas de traînée. Une traînée coûte un peu plus de calcul.', min: 0, max: 1.5, step: 0.05, unit: 's' },
+    { kind: 'range', path: 'particles.stretch', label: 'Étirement des étincelles', help: 'Allonge chaque étincelle dans le sens de sa course, comme un trait droit. Sans effet quand une traînée est active : c\'est elle qui dessine la course.', min: 0, max: 2, step: 0.05, when: (s) => s.particles.kind === 'sparks' },
     { kind: 'range', path: 'particles.opacity', label: 'Opacité', help: 'Luminosité générale des particules.', min: 0, max: 1, step: 0.02 },
   ],
   keyLine: [

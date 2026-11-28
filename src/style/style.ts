@@ -67,6 +67,8 @@ export interface VisualStyle {
     size: number;
     /** Étirement des étincelles dans le sens du mouvement. */
     stretch: number;
+    /** Traînée qui suit la trajectoire (courbe) de chaque particule, en secondes. 0 = aucune. */
+    trail: number;
     color: ColorRef;
     opacity: number;
   };
@@ -124,6 +126,7 @@ export const defaultStyle = (): VisualStyle => ({
     turbulence: 0.1,
     size: 1,
     stretch: 0.5,
+    trail: 0,
     color: cref('note', '#ffffff', 0.2),
     opacity: 1,
   },

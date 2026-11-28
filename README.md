@@ -46,6 +46,8 @@ Les réglages sont répartis en trois onglets. Chaque réglage a une explication
   - **Calques** à gauche (œil pour masquer) : fond et couleurs, note, particules, ligne du clavier, lueur des touches, éclair d'impact, repères, mouvement. Le calque choisi s'édite juste en dessous.
   - **Aperçu** à droite, en deux modes : « Piano en boucle » (une octave qui joue sans arrêt) ou « Note seule » (une note immobile qui émet des particules en continu). En note seule, on tire les poignées directement sur la note (largeur, arrondi, halo) et les pastilles posées dessus changent les couleurs.
   - Un clic sur l'aperçu choisit le calque sous le pointeur. Ctrl+Z / Ctrl+Y annulent et rétablissent.
+  - Les particules peuvent laisser une **traînée** qui suit leur vraie trajectoire, courbes et tourbillons compris (calque Particules, réglage « Traînée »).
+  - La couleur choisie pour une note est celle affichée : le halo et la lumière derrière elle ne la délavent pas, et un dégradé reste net du haut au bas de la note.
 - **Entrée MIDI** : choix du piano, démo, clavier virtuel et raccourcis.
 
 Les réglages sont enregistrés dans le navigateur. Chaque lieu peut avoir son profil (« Nouveau » / « Supprimer »), et « Exporter » / « Importer » sauvegardent tout en JSON. Aucune boîte de dialogue du navigateur n'est utilisée, pour ne jamais sortir du plein écran.

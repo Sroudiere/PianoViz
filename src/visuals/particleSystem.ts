@@ -4,6 +4,11 @@ import { resolve } from './colors';
 import type { FrameContext, NoteSprite } from './frame';
 import { fbm } from './noise';
 
+/** Nombre de segments d'une traînée : assez pour suivre une courbe, assez peu pour rester léger. */
+const TRAIL_SEGMENTS = 8;
+/** Un segment de traînée est un trait fin : il compte pour une demi-particule dans le plafond. */
+const TRAIL_COST = 1 + TRAIL_SEGMENTS * 0.5;
+
 interface P {
   sprite: Particle;
   kind: ParticleKind;
@@ -15,13 +20,20 @@ interface P {
   max: number;
   size: number;
   seed: number;
+  /** Traînée : segments (du plus récent au plus ancien) et positions passées (x, y), la plus récente d'abord. */
+  trail: Particle[] | null;
+  hist: Float32Array | null;
+  histCount: number;
+  sinceSample: number;
 }
 
 /** Textures douces dessinées une fois sur un canevas : point, étincelle étirée, bouffée de fumée. */
-function buildAtlas(): Record<ParticleKind, Texture> {
+type AtlasKey = ParticleKind | 'line';
+
+function buildAtlas(): Record<AtlasKey, Texture> {
   const S = 64;
   const c = document.createElement('canvas');
-  c.width = S * 3;
+  c.width = S * 4;
   c.height = S;
   const g = c.getContext('2d')!;
   // Point lumineux à cœur dur.
@@ -45,12 +57,26 @@ function buildAtlas(): Record<ParticleKind, Texture> {
   rg.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = rg;
   g.fillRect(2 * S, 0, S, S);
+  // Segment de traînée : trait plein sur toute la longueur (les segments se raccordent sans trou),
+  // profil doux dans l'épaisseur.
+  const vg = g.createLinearGradient(0, 0, 0, S);
+  vg.addColorStop(0.2, 'rgba(255,255,255,0)');
+  vg.addColorStop(0.42, 'rgba(255,255,255,0.85)');
+  vg.addColorStop(0.5, 'rgba(255,255,255,1)');
+  vg.addColorStop(0.58, 'rgba(255,255,255,0.85)');
+  vg.addColorStop(0.8, 'rgba(255,255,255,0)');
+  g.fillStyle = vg;
+  g.fillRect(3 * S, 0, S, S);
   const base = Texture.from(c);
-  const frame = (i: number) => new Texture({ source: base.source, frame: new Rectangle(i * S, 0, S, S) });
-  return { dust: frame(0), sparks: frame(1), smoke: frame(2) };
+  // Un pixel de marge de chaque côté du segment évite de lire la case voisine de l'atlas.
+  const frame = (i: number, inset = 0) => new Texture({ source: base.source, frame: new Rectangle(i * S + inset, 0, S - 2 * inset, S) });
+  return { dust: frame(0), sparks: frame(1), smoke: frame(2), line: frame(3, 1) };
 }
 
-let atlas: Record<ParticleKind, Texture> | null = null;
+let atlas: Record<AtlasKey, Texture> | null = null;
+/** Épaisseur visible du trait de la texture de segment, en pixels de texture. */
+const LINE_CORE = 64 * 0.3;
+const LINE_LEN = 62;
 
 /**
  * Particules : étincelles (rapides, étirées, retombent), poussière (fine, tourbillonne)
@@ -81,26 +107,99 @@ export class ParticleSystem {
     for (let i = 0; i < n; i++) this.spawn(cx + (Math.random() - 0.5) * kw, ctx.height, color, 1.4 * (0.6 + velocity * 0.6), ctx);
   }
 
+  /** Coût actuel en « particules » : une traînée compte en plus de sa tête. */
+  private load = 0;
+
   private spawn(x: number, y: number, noteColor: number, speedK: number, ctx: FrameContext, along = false): void {
-    if (this.parts.length >= ctx.maxParticles) return;
     const p = ctx.style.particles;
+    const withTrail = p.trail > 0;
+    const cost = withTrail ? TRAIL_COST : 1;
+    if (this.load + cost > ctx.maxParticles) return;
     const H = ctx.height;
     const spread = (p.spread * Math.PI) / 180;
     const a = -Math.PI / 2 + (Math.random() * 2 - 1) * spread;
     const v = p.speed * H * (0.35 + Math.random() * 0.9) * speedK * (along ? 0.35 : 1);
     const max = p.life * (0.5 + Math.random() * 0.8);
     const base = p.kind === 'smoke' ? 0.9 : p.kind === 'sparks' ? 0.28 : 0.12;
+    const tint = resolve(p.color, noteColor);
+    let trail: Particle[] | null = null;
+    if (withTrail) {
+      // Les segments sont ajoutés avant la tête : elle reste dessinée par-dessus sa traînée.
+      trail = [];
+      for (let i = 0; i < TRAIL_SEGMENTS; i++) {
+        const seg = new Particle({ texture: atlas!.line, x, y, anchorX: 0, anchorY: 0.5, tint, alpha: 0 });
+        this.container.addParticle(seg);
+        trail.push(seg);
+      }
+    }
     const sprite = new Particle({
       texture: atlas![p.kind],
       x,
       y,
-      anchorX: p.kind === 'sparks' ? 0.85 : 0.5,
+      anchorX: p.kind === 'sparks' && !withTrail ? 0.85 : 0.5,
       anchorY: 0.5,
-      tint: resolve(p.color, noteColor),
+      tint,
       alpha: 0,
     });
     this.container.addParticle(sprite);
-    this.parts.push({ sprite, kind: p.kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: max, max, size: base * p.size * (0.5 + Math.random()), seed: Math.random() * 100 });
+    this.load += cost;
+    this.parts.push({
+      sprite,
+      kind: p.kind,
+      x,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v,
+      life: max,
+      max,
+      size: base * p.size * (0.5 + Math.random()),
+      seed: Math.random() * 100,
+      trail,
+      hist: trail ? new Float32Array(TRAIL_SEGMENTS * 2) : null,
+      histCount: 0,
+      sinceSample: 0,
+    });
+  }
+
+  /**
+   * Traînée : relève la position à intervalles réguliers, puis pose un segment entre chaque paire
+   * de positions successives. Le trait suit donc la vraie trajectoire, courbes comprises.
+   */
+  private updateTrail(q: P, headAlpha: number, headWidth: number, interval: number, dt: number): void {
+    const hist = q.hist!;
+    q.sinceSample += dt;
+    if (q.sinceSample >= interval) {
+      q.sinceSample %= interval;
+      hist.copyWithin(2, 0, hist.length - 2);
+      hist[0] = q.x;
+      hist[1] = q.y;
+      q.histCount = Math.min(TRAIL_SEGMENTS, q.histCount + 1);
+    }
+    let px = q.x;
+    let py = q.y;
+    const segs = q.trail!;
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (i >= q.histCount) {
+        seg.alpha = 0;
+        continue;
+      }
+      const nx = hist[i * 2];
+      const ny = hist[i * 2 + 1];
+      const dx = nx - px;
+      const dy = ny - py;
+      const len = Math.hypot(dx, dy);
+      // De la tête vers la queue : le trait s'affine et s'efface.
+      const k = 1 - (i + 0.5) / segs.length;
+      seg.x = px;
+      seg.y = py;
+      seg.rotation = Math.atan2(dy, dx);
+      seg.scaleX = (len + 0.6) / LINE_LEN;
+      seg.scaleY = Math.max(0.6, headWidth * (0.35 + 0.65 * k)) / LINE_CORE;
+      seg.alpha = headAlpha * 0.85 * k ** 1.3;
+      px = nx;
+      py = ny;
+    }
   }
 
   /** Émission continue depuis les touches tenues et/ou le long des notes, puis animation. */
@@ -134,6 +233,7 @@ export class ParticleSystem {
       }
     }
 
+    const trailInterval = Math.max(0.008, p.trail / TRAIL_SEGMENTS);
     const g = p.gravity * H;
     const turb = p.turbulence * H * 1.6;
     const drag = p.kind === 'sparks' ? 0.6 : p.kind === 'smoke' ? 1.6 : 1.2;
@@ -143,6 +243,7 @@ export class ParticleSystem {
       q.life -= dt;
       if (q.life <= 0) {
         removed = true;
+        this.load -= q.trail ? TRAIL_COST : 1;
         continue;
       }
       if (turb > 0) {
@@ -162,7 +263,8 @@ export class ParticleSystem {
       if (q.kind === 'sparks') {
         const sp = Math.hypot(q.vx, q.vy);
         s.rotation = Math.atan2(q.vy, q.vx);
-        s.scaleX = q.size * (0.6 + p.stretch * Math.min(4, (sp / H) * 6));
+        // Avec une traînée, c'est elle qui dessine la course : la tête reste un court éclat.
+        s.scaleX = q.size * (q.trail ? 0.7 : 0.6 + p.stretch * Math.min(4, (sp / H) * 6));
         s.scaleY = q.size * 0.9;
         s.alpha = p.opacity * Math.min(1, r * 1.6);
       } else if (q.kind === 'smoke') {
@@ -175,12 +277,22 @@ export class ParticleSystem {
         s.rotation = 0;
         s.alpha = p.opacity * Math.min(1, (1 - r) * 8) * Math.min(1, r * 2);
       }
+      if (q.trail) {
+        // Largeur visible de la tête, en pixels, pour raccorder la traînée.
+        const headWidth = q.size * 64 * (q.kind === 'sparks' ? 0.09 : q.kind === 'smoke' ? 0.5 : 0.35);
+        this.updateTrail(q, s.alpha, headWidth, trailInterval, dt);
+      }
       alive.push(q);
     }
     this.parts = alive;
     if (removed) {
       // Une seule reconstruction de la liste plutôt qu'un retrait par particule.
-      this.container.particleChildren = alive.map((q) => q.sprite);
+      const children: Particle[] = [];
+      for (const q of alive) {
+        if (q.trail) children.push(...q.trail);
+        children.push(q.sprite);
+      }
+      this.container.particleChildren = children;
       this.container.update();
     }
   }
@@ -188,6 +300,7 @@ export class ParticleSystem {
   clear(): void {
     this.container.removeParticles();
     this.parts = [];
+    this.load = 0;
     this.acc.clear();
   }
 }
