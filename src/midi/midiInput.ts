@@ -6,7 +6,10 @@ export interface MidiDeviceInfo {
 }
 
 export type MidiStatus =
-  | { kind: 'unsupported' }
+  /** En attente de la réponse du navigateur (demande d'autorisation affichée). */
+  | { kind: 'pending' }
+  /** `insecure` : page ouverte par une adresse réseau en http, où Chrome coupe le MIDI. */
+  | { kind: 'unsupported'; reason: 'browser' | 'insecure' }
   | { kind: 'denied'; message: string }
   | { kind: 'ready'; devices: MidiDeviceInfo[] };
 
@@ -18,19 +21,26 @@ export class MidiInput {
   private access: MIDIAccess | null = null;
   private selectedId: string | null = null;
   private statusListeners = new Set<(s: MidiStatus) => void>();
-  status: MidiStatus = { kind: 'unsupported' };
+  status: MidiStatus = { kind: 'pending' };
 
   constructor(private bus: NoteBus) {}
 
   async start(selectedId: string | null): Promise<MidiStatus> {
     this.selectedId = selectedId;
     if (!('requestMIDIAccess' in navigator)) {
-      this.setStatus({ kind: 'unsupported' });
+      this.setStatus({ kind: 'unsupported', reason: window.isSecureContext ? 'browser' : 'insecure' });
       return this.status;
     }
     try {
       this.access = await navigator.requestMIDIAccess({ sysex: false });
-      this.access.onstatechange = () => this.bind();
+      this.access.onstatechange = (e) => {
+        // Piano débranché en plein jeu : on relâche ses notes, sinon elles resteraient allumées.
+        const port = (e as MIDIConnectionEvent).port;
+        if (port?.type === 'input' && port.state === 'disconnected') {
+          this.bus.emit({ type: 'allnotesoff', time: performance.now(), source: port.name ?? 'midi' });
+        }
+        this.bind();
+      };
       this.bind();
     } catch (err) {
       this.setStatus({ kind: 'denied', message: err instanceof Error ? err.message : String(err) });
@@ -52,7 +62,9 @@ export class MidiInput {
   private bind(): void {
     if (!this.access) return;
     const devices: MidiDeviceInfo[] = [];
-    this.access.inputs.forEach((input) => devices.push({ id: input.id, name: input.name ?? input.id }));
+    this.access.inputs.forEach((input) => {
+      if (input.state === 'connected') devices.push({ id: input.id, name: input.name ?? input.id });
+    });
     // Entrée choisie débranchée : on écoute toutes les entrées plutôt que de rester sourd.
     const selectedPresent = this.selectedId !== null && devices.some((d) => d.id === this.selectedId);
     this.access.inputs.forEach((input) => {

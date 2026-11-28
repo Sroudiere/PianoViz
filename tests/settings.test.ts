@@ -34,5 +34,10 @@ describe('décodage MIDI', () => {
     expect(decodeMidi([0xb0, 64, 127], 0, 't')).toMatchObject({ type: 'sustain', down: true });
     expect(decodeMidi([0xb0, 7, 100], 0, 't')).toBeNull();
     expect(decodeMidi([0xfe], 0, 't')).toBeNull();
+    // Messages courants d'un piano numérique (Yamaha P-95 : Active Sensing, All Notes Off, horloge).
+    expect(decodeMidi([0xb0, 123, 0], 0, 't')).toMatchObject({ type: 'allnotesoff' });
+    expect(decodeMidi([0xb0, 120, 0], 0, 't')).toMatchObject({ type: 'allnotesoff' });
+    expect(decodeMidi([0xf8], 0, 't')).toBeNull();
+    expect(decodeMidi([0xb0, 64, 63], 0, 't')).toMatchObject({ type: 'sustain', down: false });
   });
 });

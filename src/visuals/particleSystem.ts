@@ -109,6 +109,30 @@ export class ParticleSystem {
 
   /** Coût actuel en « particules » : une traînée compte en plus de sa tête. */
   private load = 0;
+  /**
+   * Particules mortes gardées pour resservir (une réserve par texture) : des milliers de particules
+   * naissent chaque seconde, les recycler évite au ramasse-miettes de faire saccader l'image.
+   */
+  private pool: Record<AtlasKey, Particle[]> = { dust: [], sparks: [], smoke: [], line: [] };
+
+  private take(key: AtlasKey, x: number, y: number, anchorX: number, tint: number): Particle {
+    const sp = this.pool[key].pop() ?? new Particle({ texture: atlas![key] });
+    sp.x = x;
+    sp.y = y;
+    sp.anchorX = anchorX;
+    sp.anchorY = 0.5;
+    sp.rotation = 0;
+    sp.scaleX = sp.scaleY = 1;
+    sp.tint = tint;
+    sp.alpha = 0;
+    return sp;
+  }
+
+  private recycle(q: P): void {
+    const heads = this.pool[q.kind];
+    if (heads.length < 6000) heads.push(q.sprite);
+    if (q.trail && this.pool.line.length < 24000) this.pool.line.push(...q.trail);
+  }
 
   private spawn(x: number, y: number, noteColor: number, speedK: number, ctx: FrameContext, along = false): void {
     const p = ctx.style.particles;
@@ -127,20 +151,12 @@ export class ParticleSystem {
       // Les segments sont ajoutés avant la tête : elle reste dessinée par-dessus sa traînée.
       trail = [];
       for (let i = 0; i < TRAIL_SEGMENTS; i++) {
-        const seg = new Particle({ texture: atlas!.line, x, y, anchorX: 0, anchorY: 0.5, tint, alpha: 0 });
+        const seg = this.take('line', x, y, 0, tint);
         this.container.addParticle(seg);
         trail.push(seg);
       }
     }
-    const sprite = new Particle({
-      texture: atlas![p.kind],
-      x,
-      y,
-      anchorX: p.kind === 'sparks' && !withTrail ? 0.85 : 0.5,
-      anchorY: 0.5,
-      tint,
-      alpha: 0,
-    });
+    const sprite = this.take(p.kind, x, y, p.kind === 'sparks' && !withTrail ? 0.85 : 0.5, tint);
     this.container.addParticle(sprite);
     this.load += cost;
     this.parts.push({
@@ -244,6 +260,7 @@ export class ParticleSystem {
       if (q.life <= 0) {
         removed = true;
         this.load -= q.trail ? TRAIL_COST : 1;
+        this.recycle(q);
         continue;
       }
       if (turb > 0) {
@@ -299,6 +316,7 @@ export class ParticleSystem {
 
   clear(): void {
     this.container.removeParticles();
+    for (const q of this.parts) this.recycle(q);
     this.parts = [];
     this.load = 0;
     this.acc.clear();

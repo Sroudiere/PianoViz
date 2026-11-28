@@ -19,6 +19,14 @@ npm run dev        # ouvre http://localhost:5173
 
 Branche le piano en USB avant ou après le lancement : il est détecté à chaud. Sans piano, le clavier virtuel et la démo (F4) suffisent pour tester.
 
+### Premier essai avec le piano (Yamaha P-95B)
+
+1. Relie la prise **USB TO HOST** du piano (carrée, type B) à l'ordinateur avec un câble USB A-B, puis allume le piano. Il est reconnu comme périphérique MIDI standard, sans pilote sur Windows 10/11, macOS et Linux.
+2. Lance `npm run dev` **sur cet ordinateur** et ouvre `http://localhost:5173` dans Chrome. Par une adresse réseau (`http://192.168…`), Chrome coupe le MIDI.
+3. Accepte la demande d'accès aux appareils MIDI. F2 → onglet **Entrée MIDI** : le piano apparaît dans la liste et « Dernière note reçue » s'affiche quand tu joues.
+4. Sur Windows, une seule application à la fois peut écouter le piano : ferme les logiciels de musique (Synthesia, DAW…) avant.
+5. Le P-95B a 88 touches : c'est le réglage par défaut (onglet Positionnement, « Nombre de touches »).
+
 | Commande | Rôle |
 | --- | --- |
 | `npm run dev` | Serveur de développement avec rechargement à chaud |

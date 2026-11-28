@@ -171,6 +171,12 @@ export class Renderer {
   private handle(e: NoteEvent): void {
     this.onNote?.(e);
     if (e.type === 'sustain') this.sustain = e.down;
+    if (e.type === 'allnotesoff') {
+      this.sustain = false;
+      if (this.staticNote !== null) return;
+      for (const note of [...this.pressed.keys()]) this.release(note);
+      return;
+    }
     if (e.type !== 'noteon' && e.type !== 'noteoff') return;
     if (!this.running || !this.model.has(e.note) || this.staticNote !== null) return;
     const ctx = this.ctx();
@@ -183,13 +189,15 @@ export class Renderer {
       this.keyLine.noteOn(e.note, e.velocity);
       const k = this.model.key(e.note)!;
       this.particles.burst(k.cx * ctx.width, (k.x1 - k.x0) * ctx.width, color, e.velocity, ctx);
-    } else {
-      this.pressed.delete(e.note);
-      this.notes.noteOff(e.note);
-      this.keyGlow.noteOff(e.note);
-      this.impact.noteOff(e.note);
-      this.keyLine.noteOff(e.note);
-    }
+    } else this.release(e.note);
+  }
+
+  private release(note: number): void {
+    this.pressed.delete(note);
+    this.notes.noteOff(note);
+    this.keyGlow.noteOff(note);
+    this.impact.noteOff(note);
+    this.keyLine.noteOff(note);
   }
 
   private drawPiano(W: number, top: number, H: number): void {

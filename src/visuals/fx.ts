@@ -150,7 +150,8 @@ export class KeyLine {
 
   constructor() {
     this.glow.filters = [this.blur];
-    this.glow.blendMode = 'add';
+    // Avec un filtre, c'est le mode de fusion du filtre qui compose le résultat : lumière ajoutée.
+    this.blur.blendMode = 'add';
     this.core.blendMode = 'add';
     this.container.addChild(this.glow, this.core);
   }

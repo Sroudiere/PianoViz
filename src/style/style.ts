@@ -333,6 +333,67 @@ export function cloneStyle(s: VisualStyle): VisualStyle {
   return structuredClone(s);
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Garde une valeur si elle fait partie des choix permis, sinon reprend celle par défaut. */
+const oneOf = <T extends string>(v: T, allowed: readonly T[], fallback: T): T => (allowed.includes(v) ? v : fallback);
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/**
+ * Style lu d'un fichier ou du stockage : même forme que le style par défaut, choix inconnus
+ * et couleurs mal écrites remplacés, nombres ramenés dans des bornes sûres pour le rendu.
+ */
 export function sanitizeStyle(input: unknown): VisualStyle {
-  return deepMerge(defaultStyle(), input);
+  const d = defaultStyle();
+  const s = deepMerge(d, input);
+  const hex = (v: string, fb: string) => (HEX.test(v) ? v : fb);
+  const ref = (r: ColorRef, fb: ColorRef): ColorRef => ({ ref: oneOf(r.ref, ['note', 'custom'], fb.ref), hex: hex(r.hex, fb.hex), white: clamp(r.white, 0, 1) });
+
+  s.background = hex(s.background, d.background);
+  const c = s.color;
+  c.mode = oneOf(c.mode, ['hands', 'pitch', 'octave', 'velocity', 'single', 'gradient'], d.color.mode);
+  c.left = hex(c.left, d.color.left);
+  c.right = hex(c.right, d.color.right);
+  c.single = hex(c.single, d.color.single);
+  c.gradient = c.gradient.map((g, i) => hex(g, d.color.gradient[i])) as [string, string, string];
+  c.splitNote = clamp(Math.round(c.splitNote), 0, 127);
+  c.velocity = clamp(c.velocity, 0, 1);
+  s.motion.riseSpeed = clamp(s.motion.riseSpeed, 0.02, 3);
+
+  const n = s.note;
+  n.shape = oneOf(n.shape, ['rounded', 'capsule', 'bevel', 'rect'], d.note.shape);
+  n.radius = clamp(n.radius, 0, 1);
+  n.width = clamp(n.width, 0.05, 1);
+  n.minLength = clamp(n.minLength, 0.05, 10);
+  n.fill.type = oneOf(n.fill.type, ['none', 'solid', 'gradient'], d.note.fill.type);
+  n.fill.top = ref(n.fill.top, d.note.fill.top);
+  n.fill.bottom = ref(n.fill.bottom, d.note.fill.bottom);
+  n.fill.opacity = clamp(n.fill.opacity, 0, 1);
+  n.stroke.width = clamp(n.stroke.width, 0, 20);
+  n.stroke.color = ref(n.stroke.color, d.note.stroke.color);
+  n.stroke.opacity = clamp(n.stroke.opacity, 0, 1);
+  n.glow.size = clamp(n.glow.size, 0, 100);
+  n.glow.intensity = clamp(n.glow.intensity, 0, 3);
+  n.shine = clamp(n.shine, 0, 1);
+  n.fadeTop = clamp(n.fadeTop, 0, 1);
+
+  const p = s.particles;
+  p.kind = oneOf(p.kind, ['sparks', 'dust', 'smoke'], d.particles.kind);
+  p.source = oneOf(p.source, ['key', 'note', 'both'], d.particles.source);
+  p.rate = clamp(p.rate, 0, 1000);
+  p.burst = clamp(p.burst, 0, 300);
+  p.life = clamp(p.life, 0.05, 10);
+  p.speed = clamp(p.speed, 0, 3);
+  p.spread = clamp(p.spread, 0, 180);
+  p.size = clamp(p.size, 0.05, 10);
+  p.stretch = clamp(p.stretch, 0, 4);
+  p.trail = clamp(p.trail, 0, 3);
+  p.color = ref(p.color, d.particles.color);
+  p.opacity = clamp(p.opacity, 0, 1);
+
+  s.keyLine.color = ref(s.keyLine.color, d.keyLine.color);
+  s.keyLine.thickness = clamp(s.keyLine.thickness, 0.1, 20);
+  s.keyGlow.height = clamp(s.keyGlow.height, 0, 1);
+  s.guides.color = hex(s.guides.color, d.guides.color);
+  return s;
 }

@@ -11,6 +11,24 @@ describe('style', () => {
     expect(s.color.gradient).toEqual(defaultStyle().color.gradient);
   });
 
+  it('remplace les choix inconnus, les couleurs mal écrites et les valeurs hors bornes', () => {
+    const s = sanitizeStyle({
+      particles: { kind: 'feu', source: 'partout', life: -3, color: { ref: 'autre', hex: 'rouge', white: 5 } },
+      note: { shape: 'étoile', fill: { type: 'motif' }, width: 7 },
+      color: { mode: 'arc', left: '#12345' },
+    });
+    const d = defaultStyle();
+    expect(s.particles.kind).toBe(d.particles.kind);
+    expect(s.particles.source).toBe(d.particles.source);
+    expect(s.particles.life).toBeGreaterThan(0);
+    expect(s.particles.color).toEqual({ ref: d.particles.color.ref, hex: d.particles.color.hex, white: 1 });
+    expect(s.note.shape).toBe(d.note.shape);
+    expect(s.note.fill.type).toBe(d.note.fill.type);
+    expect(s.note.width).toBe(1);
+    expect(s.color.mode).toBe(d.color.mode);
+    expect(s.color.left).toBe(d.color.left);
+  });
+
   it('rejette les nombres invalides', () => {
     expect(deepMerge({ a: 1 }, { a: Number.NaN })).toEqual({ a: 1 });
   });

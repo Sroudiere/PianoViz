@@ -109,11 +109,17 @@ export class SetupScreen {
   }
 
   setMidiStatus(st: MidiStatus): void {
-    if (st.kind === 'unsupported') {
-      this.midiStatusEl.textContent = 'Web MIDI indisponible : utilise Chrome, Chromium ou Edge.';
+    if (st.kind === 'pending') {
+      this.midiStatusEl.textContent = 'Connexion au MIDI… Si le navigateur demande l\'accès aux appareils MIDI, accepte.';
+      this.midiStatusEl.className = 'status';
+    } else if (st.kind === 'unsupported') {
+      this.midiStatusEl.textContent =
+        st.reason === 'insecure'
+          ? 'MIDI coupé par le navigateur : ouvre l\'application sur l\'ordinateur où le piano est branché, à l\'adresse http://localhost:5173 (pas par une adresse réseau).'
+          : 'Web MIDI indisponible : utilise Chrome, Chromium ou Edge.';
       this.midiStatusEl.className = 'status bad';
     } else if (st.kind === 'denied') {
-      this.midiStatusEl.textContent = `Accès MIDI refusé : ${st.message}`;
+      this.midiStatusEl.textContent = `Accès MIDI refusé (${st.message}). Autorise le MIDI pour ce site (icône à gauche de l'adresse), puis recharge la page.`;
       this.midiStatusEl.className = 'status bad';
     } else {
       this.midiStatusEl.textContent = st.devices.length

@@ -3,7 +3,9 @@ export type NoteEvent =
   | { type: 'noteon'; note: number; velocity: number; time: number; source: string }
   | { type: 'noteoff'; note: number; time: number; source: string }
   | { type: 'sustain'; down: boolean; time: number; source: string }
-  | { type: 'program'; program: number; time: number; source: string };
+  | { type: 'program'; program: number; time: number; source: string }
+  /** Tout relâcher : message « All Notes Off » du piano, ou piano débranché pendant qu'on joue. */
+  | { type: 'allnotesoff'; time: number; source: string };
 
 type Listener = (e: NoteEvent) => void;
 
@@ -35,7 +37,10 @@ export function decodeMidi(data: ArrayLike<number>, time: number, source: string
     case 0x80:
       return { type: 'noteoff', note: d1, time, source };
     case 0xb0:
-      return d1 === 64 ? { type: 'sustain', down: d2 >= 64, time, source } : null;
+      if (d1 === 64) return { type: 'sustain', down: d2 >= 64, time, source };
+      // 120 = All Sound Off, 123 = All Notes Off (envoyés par certains pianos au changement de son).
+      if (d1 === 120 || d1 === 123) return { type: 'allnotesoff', time, source };
+      return null;
     case 0xc0:
       return { type: 'program', program: d1, time, source };
     default:

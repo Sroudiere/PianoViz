@@ -213,15 +213,31 @@ async function main(): Promise<void> {
     }
   });
 
-  // Le curseur disparaît après 2 s d'immobilité hors réglages, pour ne pas le projeter sur le mur.
+  // Le curseur disparaît après 2 s d'immobilité hors réglages, pour ne pas le projeter sur le mur
+  // (y compris au démarrage, si la souris ne bouge jamais).
   let cursorTimer = 0;
-  window.addEventListener('pointermove', () => {
+  const armCursor = () => {
     document.body.classList.remove('hide-cursor');
     window.clearTimeout(cursorTimer);
     cursorTimer = window.setTimeout(() => !setup.isOpen && document.body.classList.add('hide-cursor'), 2000);
-  });
+  };
+  window.addEventListener('pointermove', armCursor);
+  armCursor();
+
+  // On joue au piano sans toucher la souris : empêcher l'écran (et le projecteur) de se mettre en veille.
+  keepScreenAwake();
 
   hint('F2 : réglages · F4 : démo', 6000);
+}
+
+/** Verrou anti-veille de l'écran, repris quand la page redevient visible (le navigateur le relâche sinon). */
+function keepScreenAwake(): void {
+  if (!('wakeLock' in navigator)) return;
+  const request = () => {
+    if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => undefined);
+  };
+  document.addEventListener('visibilitychange', request);
+  request();
 }
 
 let hintTimer = 0;
